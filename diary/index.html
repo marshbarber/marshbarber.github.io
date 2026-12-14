@@ -462,6 +462,7 @@ function renderDiary() {
   return `
     ${gate}
     ${reqHtml}
+    ${S.range === "upcoming" ? renderDue() : ""}
     ${nextHtml}
     <div class="spread">
       <div class="seg" role="group" aria-label="Show">
@@ -532,6 +533,41 @@ function clientStats(id) {
   const list = [...S.bookings.values()].filter(b => b.clientId === id && b.kind !== "block");
   const done = list.filter(b => b.status === "done").sort((a, b) => when(b).localeCompare(when(a)));
   return { list, done, visits: done.length, spent: done.reduce((s, b) => s + amount(b), 0), last: done[0]?.date || null, noshows: list.filter(b => b.status === "noshow").length, upcoming: list.filter(b => b.status === "booked").sort((a, b) => when(a).localeCompare(when(b))) };
+}
+// ---------- Due a cut ----------
+const DUE_DAYS = 21;      // text clients 3 weeks after their last cut
+const REMIND_AGAIN = 14;  // after a text, wait 2 weeks before they show again
+const SNOOZE_DAYS = 7;    // "Not now" hides them for a week
+const daysBetween = (a, b) => Math.round((parseYmd(b) - parseYmd(a)) / 86400000);
+function dueClients() {
+  const t = todayStr();
+  const out = [];
+  S.clients.forEach(c => {
+    const list = [...S.bookings.values()].filter(b => b.clientId === c.id && b.kind !== "block");
+    if (list.some(b => (b.status === "booked" || b.status === "requested") && b.date >= t)) return;
+    const past = list.filter(b => b.status === "done" || (b.status === "booked" && b.date < t)).map(b => b.date).sort();
+    const last = past[past.length - 1]; if (!last) return;
+    const days = daysBetween(last, t); if (days < DUE_DAYS) return;
+    if (c.remindedAt && daysBetween(String(c.remindedAt).slice(0, 10), t) < REMIND_AGAIN) return;
+    if (c.snoozeUntil && String(c.snoozeUntil).slice(0, 10) > t) return;
+    out.push({ c, last, days });
+  });
+  return out.sort((a, b) => b.days - a.days);
+}
+function dueText(c, days) {
+  const weeks = Math.floor(days / 7);
+  return `Hi ${firstName(c.name)}, it's Marshall from Marsh Barbers. It's been ${weeks} weeks since your last cut, fancy getting booked in? You can pick a time here: https://marshbarber.github.io`;
+}
+function renderDue() {
+  const due = dueClients(); if (!due.length) return "";
+  return `
+    <section class="panel requests due" aria-label="Due a cut">
+      <div class="spread"><span class="eyebrow">Due a cut</span><span class="pill booked">${due.length} ${due.length === 1 ? "client" : "clients"}</span></div>
+      ${due.map(({ c, last, days }) => `<div class="req">
+        <div><span class="who">${esc(c.name)}</span> <span class="muted">· last cut ${esc(fmtDate(last))}, ${Math.floor(days / 7)} weeks ago</span></div>
+        <div class="row">${c.phone ? `<a class="btn primary small" data-action="due-text" data-id="${esc(c.id)}" href="${esc(smsLink(c.phone, dueText(c, days)))}">Text ${esc(firstName(c.name))}</a>` : `<span class="muted" style="font-size:14px;align-self:center">No number saved</span>`}<button class="btn small" data-action="due-snooze" data-id="${esc(c.id)}">Not now</button></div>
+      </div>`).join("")}
+    </section>`;
 }
 function renderClients() {
   const gate = dataGate();
@@ -941,6 +977,16 @@ document.addEventListener("click", async e => {
       case "block-slot": { const { date, time } = sheetState; await coll().doc(slotId(date, time)).set({ kind: "block", date, time, reason: "", createdAt: new Date().toISOString() }); closeSheet(); toast("Slot blocked"); break; }
       case "unblock": await coll().doc(t.dataset.id).delete(); closeSheet(); toast("Slot unblocked"); break;
       case "open-booking": openBooking(t.dataset.id); break;
+      case "due-text": {
+        // open the ready-written text first, while the tap still counts, then note it was sent
+        e.preventDefault(); const href = t.getAttribute("href"); if (href) location.href = href;
+        await S.db.collection("clients").doc(t.dataset.id).update({ remindedAt: new Date().toISOString() });
+        toast("Marked as texted"); break;
+      }
+      case "due-snooze": {
+        await S.db.collection("clients").doc(t.dataset.id).update({ snoozeUntil: ymd(addDays(new Date(), SNOOZE_DAYS)) });
+        toast("Hidden for a week"); break;
+      }
       case "req-ask": S.reqAsk = t.dataset.id; render(); if (sheetState?.mode === "booking") renderBookingSheet(); break;
       case "req-back": S.reqAsk = null; render(); if (sheetState?.mode === "booking") renderBookingSheet(); break;
       case "req-accept": case "req-decline": {
