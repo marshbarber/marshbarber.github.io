@@ -237,6 +237,10 @@ h2 { font-size: 30px; letter-spacing: .02em; }
 .tablink { background: none; border: 0; padding: 10px 12px 11px; font-weight: 600; color: var(--muted); white-space: nowrap; text-decoration: none; font-size: inherit; font-family: inherit; }
 .tablink:hover { color: var(--ink); }
 .pill.new { background: var(--ink); color: var(--bg); }
+.requests { display: grid; gap: 12px; border-color: var(--ink); }
+.requests .req { display: grid; gap: 6px; padding-top: 12px; border-top: 1px solid var(--line); }
+.requests .when { font-weight: 700; font-size: 17px; }
+.requests .who { font-weight: 600; }
 </style>
 
 <header class="top">
@@ -372,6 +376,13 @@ function confirmText(b) {
   if (b.where === "visit") return `Hi ${firstName(b.clientName)}, your home visit with Marsh Barbers is booked for ${fmtDateLong(b.date)} at ${fmtTime(b.time)} for ${svc}, ${money(b.price)}.${b.address ? ` I'll come to ${b.address}.` : ""} Any problems, just message me. Marshall`;
   return `Hi ${firstName(b.clientName)}, you're booked in with Marsh Barbers on ${fmtDateLong(b.date)} at ${fmtTime(b.time)} for ${svc} (${money(b.price)}). I'll send the address over before. Any problems, just message me. Marshall`;
 }
+function declineText(b) {
+  return `Hi ${firstName(b.clientName)}, it's Marshall from Marsh Barbers. Sorry, I can't do a home visit on ${fmtDateLong(b.date)} at ${fmtTime(b.time)}. You can pick another time here: https://marshbarber.github.io/?home`;
+}
+function reqButtons(b) {
+  if (S.reqAsk === b.id) return `<div class="row"><span class="muted" style="font-size:14px;align-self:center">Decline and text ${esc(firstName(b.clientName))}?</span><a class="btn danger solid" data-action="req-decline" data-id="${esc(b.id)}" href="${esc(smsLink(b.phone, declineText(b)))}">Yes, decline</a><button class="btn" data-action="req-back">Back</button></div>`;
+  return `<div class="row"><a class="btn primary" data-action="req-accept" data-id="${esc(b.id)}" href="${esc(smsLink(b.phone, confirmText(b)))}">Accept</a><button class="btn danger" data-action="req-ask" data-id="${esc(b.id)}">Decline</button><a class="btn" href="tel:${esc(String(b.phone || "").replace(/[^\d+]/g, ""))}">Call</a></div>`;
+}
 function reminderText(b) {
   const svc = svcPhrase(b.service, b.where);
   if (b.where === "visit") return `Hi ${firstName(b.clientName)}, just a reminder I'm coming to you ${dayWord(b.date)} at ${fmtTime(b.time)} for ${svc}. See you then. Marshall`;
@@ -436,9 +447,21 @@ function renderDiary() {
       </div>
     </section>` : (S.ready ? `<div class="notice">Nothing booked yet. Tap a free slot below to book someone in, or add a home visit.</div>` : "");
 
+  const reqs = all.filter(b => b.status === "requested").sort((a, b) => when(a).localeCompare(when(b)));
+  const reqHtml = reqs.length ? `
+    <section class="panel requests" aria-label="Home visit requests">
+      <div class="spread"><span class="eyebrow">Home visit requests</span><span class="pill new">${reqs.length} waiting</span></div>
+      ${reqs.map(b => `<div class="req">
+        <div class="when">${esc(fmtDate(b.date))} · ${esc(fmtTime(b.time))}</div>
+        <div><span class="who">${esc(b.clientName)}</span> <span class="muted">· ${esc(svcName(b))}${b.style ? ` · ${esc(styleName(b.style))}` : ""} · ${money(b.price)}</span></div>
+        <div class="muted" style="font-size:14px">${esc(b.address || "")}${b.access ? ` · ${esc(b.access)}` : ""}${b.notes ? ` · ${esc(b.notes)}` : ""}</div>
+        ${reqButtons(b)}
+      </div>`).join("")}
+    </section>` : "";
   const daysHtml = dates.length ? dates.map(date => renderDay(date)).join("") : `<div class="panel empty">No past appointments yet.</div>`;
   return `
     ${gate}
+    ${reqHtml}
     ${nextHtml}
     <div class="spread">
       <div class="seg" role="group" aria-label="Show">
@@ -486,7 +509,7 @@ function renderDay(date) {
   });
   if (isWed && !items.some(b => b.where === "visit")) body += `<button class="slot" data-action="new-visit-on" data-date="${date}"><span class="t muted">2pm</span><span class="info"><b class="muted" style="font-weight:500">Home visits, 2 to 6pm</b><span>Tap to add a visit</span></span><span class="end"><span class="pill free">Free</span></span></button>`;
   else if (isVisitDay) body += `<button class="slot" data-action="new-visit-on" data-date="${date}"><span class="t muted">+</span><span class="info"><span>Add another visit</span></span><span class="end"></span></button>`;
-  const live = items.filter(b => b.kind !== "block" && b.status !== "noshow");
+  const live = items.filter(b => b.kind !== "block" && b.status !== "noshow" && b.status !== "requested");
   const booked = items.filter(b => b.kind !== "block").length;
   const total = live.reduce((s, b) => s + (b.status === "done" ? amount(b) : Number(b.price || 0)), 0);
   const summary = isSlotDay ? `${items.filter(b => b.kind !== "block" && b.where !== "visit" && slotTimesFor(date).includes(b.time)).length} of ${slotTimesFor(date).length} booked` : `${booked} booked`;
@@ -499,7 +522,7 @@ function renderDay(date) {
 function renderSlot(date, time, b) {
   if (!b) return `<button class="slot" data-action="free-slot" data-date="${date}" data-time="${time}"><span class="t">${fmtTime(time)}</span><span class="info"><b class="muted" style="font-weight:500">Free</b><span>Tap to book or block</span></span><span class="end"><span class="pill free">Free</span></span></button>`;
   if (b.kind === "block") return `<button class="slot" data-action="open-booking" data-id="${esc(b.id)}"><span class="t muted">${fmtTime(time)}</span><span class="info"><b class="muted" style="font-weight:500">Blocked</b><span>${esc(b.reason || "Not taking bookings")}</span></span><span class="end"><span class="pill block">Blocked</span></span></button>`;
-  const pill = (b.source === "online" && !b.seen && b.status === "booked" ? `<span class="pill new">New</span>` : "") + (b.status === "done" ? `<span class="pill done">Done</span>` : b.status === "noshow" ? `<span class="pill noshow">No-show</span>` : b.where === "visit" ? `<span class="pill visit">Home visit</span>` : `<span class="pill booked">Booked</span>`);
+  const pill = b.status === "requested" ? `<span class="pill new">Request</span>` : (b.source === "online" && !b.seen && b.status === "booked" ? `<span class="pill new">New</span>` : "") + (b.status === "done" ? `<span class="pill done">Done</span>` : b.status === "noshow" ? `<span class="pill noshow">No-show</span>` : b.where === "visit" ? `<span class="pill visit">Home visit</span>` : `<span class="pill booked">Booked</span>`);
   const price = b.status === "done" ? money(amount(b)) : money(b.price);
   return `<button class="slot" data-action="open-booking" data-id="${esc(b.id)}"><span class="t">${fmtTime(time)}</span><span class="info"><b>${esc(b.clientName)}</b><span>${b.where === "visit" ? `until ${fmtTime(endTime(b))} · ` : ""}${esc(svcName(b))}${b.style ? ` · ${esc(styleName(b.style))}` : ""}${b.where === "visit" && b.address ? ` · ${esc(b.address)}` : ""}${b.notes ? ` · ${esc(b.notes)}` : ""}</span></span><span class="end"><span class="price">${price}</span>${pill}</span></button>`;
 }
@@ -819,12 +842,14 @@ function renderBookingSheet(justBooked) {
     actions = `<div class="panel" style="padding:14px;display:grid;gap:12px"><div class="grid2"><div class="field"><label for="d-paid">Paid (£)</label><input id="d-paid" type="number" inputmode="decimal" min="0" value="${esc(b.paid ?? b.price)}"></div><div class="field"><label for="d-tip">Tip (£)</label><input id="d-tip" type="number" inputmode="decimal" min="0" value="${esc(b.tip ?? 0)}"></div></div><div class="row"><button class="btn primary" data-action="confirm-done">Save as done</button><button class="btn" data-action="confirm-none">Back</button></div></div>`;
   } else if (c === "cancel") {
     actions = `<div class="panel" style="padding:14px;display:grid;gap:10px"><b>Cancel this booking?</b><span class="muted" style="font-size:14px">The slot becomes free again.</span><div class="row"><button class="btn danger solid" data-action="confirm-cancel">Yes, cancel it</button><button class="btn" data-action="confirm-none">Keep it</button></div></div>`;
+  } else if (b.status === "requested") {
+    actions = `<div class="notice" style="margin:0">Home visit request. Accept opens a text confirming it; decline opens a text saying you can't make it.</div>${reqButtons(b)}`;
   } else if (b.status === "booked") {
     actions = `<div class="row"><button class="btn primary" data-action="ask-done">Mark done</button><button class="btn" data-action="mark-noshow">No-show</button><button class="btn" data-action="edit-booking">Edit</button><button class="btn danger" data-action="ask-cancel">Cancel booking</button></div>`;
   } else {
     actions = `<div class="row"><button class="btn" data-action="mark-booked">Set back to booked</button><button class="btn" data-action="edit-booking">Edit</button>${b.status === "done" ? `<button class="btn" data-action="ask-done">Change amount</button>` : ""}</div>`;
   }
-  const status = b.status === "done" ? `<span class="pill done">Done · ${money(amount(b))}</span>` : b.status === "noshow" ? `<span class="pill noshow">No-show</span>` : b.where === "visit" ? `<span class="pill visit">Home visit</span>` : `<span class="pill booked">Booked</span>`;
+  const status = b.status === "requested" ? `<span class="pill new">Request</span>` : b.status === "done" ? `<span class="pill done">Done · ${money(amount(b))}</span>` : b.status === "noshow" ? `<span class="pill noshow">No-show</span>` : b.where === "visit" ? `<span class="pill visit">Home visit</span>` : `<span class="pill booked">Booked</span>`;
   const online = b.source === "online" ? `<span class="pill new">Booked online</span>` : "";
   openSheet(`
     <div class="spread"><div class="eyebrow">${justBooked ? "Booked in" : "Booking"}</div><button class="btn small" data-action="close-sheet">Close</button></div>
@@ -916,6 +941,17 @@ document.addEventListener("click", async e => {
       case "block-slot": { const { date, time } = sheetState; await coll().doc(slotId(date, time)).set({ kind: "block", date, time, reason: "", createdAt: new Date().toISOString() }); closeSheet(); toast("Slot blocked"); break; }
       case "unblock": await coll().doc(t.dataset.id).delete(); closeSheet(); toast("Slot unblocked"); break;
       case "open-booking": openBooking(t.dataset.id); break;
+      case "req-ask": S.reqAsk = t.dataset.id; render(); if (sheetState?.mode === "booking") renderBookingSheet(); break;
+      case "req-back": S.reqAsk = null; render(); if (sheetState?.mode === "booking") renderBookingSheet(); break;
+      case "req-accept": case "req-decline": {
+        // open the ready-written text first, while the tap still counts, then save
+        e.preventDefault(); const id = t.dataset.id; const href = t.getAttribute("href");
+        if (href) location.href = href;
+        if (a === "req-accept") { await coll().doc(id).update({ status: "booked", seen: true }); toast("Accepted. Send the text to let them know"); }
+        else { await coll().doc(id).delete(); toast("Declined. The time is free again"); }
+        S.reqAsk = null; if (sheetState) closeSheet(); render();
+        break;
+      }
       case "save-booking": await saveBooking(); break;
       case "edit-booking": { const b = sheetState.booking; sheetState = { mode: "form", where: b.where || "home", booking: b }; openSheet(bookingForm(b)); break; }
       case "ask-done": sheetState.confirm = "done"; renderBookingSheet(); break;
