@@ -559,7 +559,12 @@ function dueText(c, days) {
   return `Hi ${firstName(c.name)}, it's Marshall from Marsh Barbers. It's been ${weeks} weeks since your last cut, fancy getting booked in? You can pick a time here: https://marshbarber.github.io`;
 }
 function renderDue() {
-  const due = dueClients(); if (!due.length) return "";
+  const due = dueClients();
+  if (!due.length) return S.ready ? `
+    <section class="panel requests due" aria-label="Due a cut">
+      <div class="spread"><span class="eyebrow">Due a cut</span><span class="pill free">None yet</span></div>
+      <div class="muted" style="font-size:14px">No one's due right now. Clients show up here 3 weeks after their last cut, with a button to text them.</div>
+    </section>` : "";
   return `
     <section class="panel requests due" aria-label="Due a cut">
       <div class="spread"><span class="eyebrow">Due a cut</span><span class="pill booked">${due.length} ${due.length === 1 ? "client" : "clients"}</span></div>
