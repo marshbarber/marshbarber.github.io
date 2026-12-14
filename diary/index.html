@@ -278,7 +278,7 @@ const SLOT_DAYS = [4, 5]; // Thursday, Friday
 const SLOT_TIMES = ["19:45", "20:20", "21:00"];
 const SERVICES = {
   trim: { name: "Cut", price: 25 },
-  hairbeard: { name: "Hair & beard", price: 35 },
+  hairbeard: { name: "Hair & beard", price: 30 },
   colour: { name: "Colour & dye", price: 90, from: true },
 };
 const VISIT_FROM = 35;
@@ -582,7 +582,7 @@ function renderBook() {
     </div>`);
   steps += step("Choose a service", `<div class="choices">
       <button class="choice" data-action="cv-svc" data-service="trim" aria-pressed="${cv.service === "trim"}">Haircut<small>${cv.mode === "visit" ? "from £35" : "£25"} · about 40 min</small></button>
-      <button class="choice" data-action="cv-svc" data-service="hairbeard" aria-pressed="${cv.service === "hairbeard"}">Hair & beard<small>${cv.mode === "visit" ? "from £35" : "£35"} · about 50 min</small></button>
+      <button class="choice" data-action="cv-svc" data-service="hairbeard" aria-pressed="${cv.service === "hairbeard"}">Hair & beard<small>${cv.mode === "visit" ? "from £35" : "£30"} · about 50 min</small></button>
       ${cv.mode === "visit" ? `<button class="choice" data-action="cv-svc" data-service="colour" aria-pressed="${cv.service === "colour"}">Dye & colour<small>from £90 · 4 hours+</small></button>` : ""}
     </div>`);
   if (isCut) steps += step("Choose your style", `<div class="choices">${STYLES.map(([k, l]) => `<button class="choice" data-action="cv-style" data-style="${k}" aria-pressed="${cv.style === k}">${l}${k === "refresh" ? `<small>+£5 · full restyle</small>` : ""}</button>`).join("")}</div>
@@ -646,7 +646,7 @@ function renderBook() {
     <section class="panel board" aria-label="Prices">
       <div class="item"><b>Home visit</b><span class="p num">from £35</span><span>Marshall comes to you. Wednesdays from 2pm, other days from 7:30pm (not Thursdays or Fridays). Price depends on distance, parking and the cut</span></div>
       <div class="item"><b>Studio cut</b><span class="p num">£25</span><span>At Marshall's studio in Urmston, Thursday and Friday evenings, about 40 minutes</span></div>
-      <div class="item"><b>Hair & beard</b><span class="p num">£35</span><span>Studio cut plus beard shape-up and line-up, about 1 hour 15</span></div>
+      <div class="item"><b>Hair & beard</b><span class="p num">£30</span><span>Studio cut plus beard shape-up and line-up, about 1 hour 15</span></div>
       <div class="item"><b>Colour & dye</b><span class="p num">from £90</span><span>Bleach, dye and toning, usually done as a home visit. Allow at least 4 hours depending on the look. Final price confirmed on consultation</span></div>
       <div class="item"><b>Refresh</b><span class="p num">+£5</span><span>Add to any cut for a full restyle, with Marshall's advice on the style that suits you</span></div>
     </section>
