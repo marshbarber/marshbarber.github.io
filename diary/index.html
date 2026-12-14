@@ -237,7 +237,10 @@ h2 { font-size: 30px; letter-spacing: .02em; }
 .tablink { background: none; border: 0; padding: 10px 12px 11px; font-weight: 600; color: var(--muted); white-space: nowrap; text-decoration: none; font-size: inherit; font-family: inherit; }
 .tablink:hover { color: var(--ink); }
 .pill.new { background: var(--ink); color: var(--bg); }
-.requests { display: grid; gap: 12px; border-color: var(--ink); }
+.badge { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: #E5383B; color: #fff; font-size: 12.5px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.badge[hidden] { display: none; }
+.tabs .badge { margin-left: 6px; min-width: 18px; height: 18px; font-size: 11px; vertical-align: 1px; }
+.requests { display: grid; gap: 12px; padding: 16px 18px; border-color: var(--line); }
 .requests .req { display: grid; gap: 6px; padding-top: 12px; border-top: 1px solid var(--line); }
 .requests .when { font-weight: 700; font-size: 17px; }
 .requests .who { font-weight: 600; }
@@ -253,7 +256,7 @@ h2 { font-size: 30px; letter-spacing: .02em; }
       </div>
     </div>
     <nav class="tabs" id="tabs" role="tablist" hidden>
-      <button role="tab" data-view="diary" aria-selected="true">Diary</button>
+      <button role="tab" data-view="diary" aria-selected="true">Diary<span class="badge" id="diary-badge" hidden></span></button>
       <button role="tab" data-view="clients" aria-selected="false">Clients</button>
       <button role="tab" data-view="takings" aria-selected="false">Takings</button>
       <a class="tablink" href="../" target="_blank" rel="noopener">Booking site</a>
@@ -394,6 +397,8 @@ function render() {
   const tabs = $("#tabs");
   tabs.hidden = !S.owner;
   tabs.querySelectorAll("button[data-view]").forEach(b => b.setAttribute("aria-selected", String(b.dataset.view === S.view)));
+  const waiting = S.owner && S.ready ? [...S.bookings.values()].filter(b => b.status === "requested").length + dueClients().length : 0;
+  const db = $("#diary-badge"); if (db) { db.hidden = !waiting; db.textContent = waiting; }
 
   $("#brand-sub").textContent = S.owner ? "Creative Barber · your diary" : "Creative Barber · Urmston";
   const app = $("#app");
@@ -448,16 +453,20 @@ function renderDiary() {
     </section>` : (S.ready ? `<div class="notice">Nothing booked yet. Tap a free slot below to book someone in, or add a home visit.</div>` : "");
 
   const reqs = all.filter(b => b.status === "requested").sort((a, b) => when(a).localeCompare(when(b)));
-  const reqHtml = reqs.length ? `
+  const reqHtml = !S.ready ? "" : !reqs.length ? `
     <section class="panel requests" aria-label="Home visit requests">
-      <div class="spread"><span class="eyebrow">Home visit requests</span><span class="pill new">${reqs.length} waiting</span></div>
+      <div class="spread"><span class="eyebrow">Home visit requests</span><span class="pill free">None yet</span></div>
+      <div class="muted" style="font-size:14px">No requests waiting. When a client asks for a home visit, it shows here for you to accept or decline.</div>
+    </section>` : `
+    <section class="panel requests" aria-label="Home visit requests">
+      <div class="spread"><span class="eyebrow">Home visit requests</span><span class="badge" aria-label="${reqs.length} waiting">${reqs.length}</span></div>
       ${reqs.map(b => `<div class="req">
         <div class="when">${esc(fmtDate(b.date))} · ${esc(fmtTime(b.time))}</div>
         <div><span class="who">${esc(b.clientName)}</span> <span class="muted">· ${esc(svcName(b))}${b.style ? ` · ${esc(styleName(b.style))}` : ""} · ${money(b.price)}</span></div>
         <div class="muted" style="font-size:14px">${esc(b.address || "")}${b.access ? ` · ${esc(b.access)}` : ""}${b.notes ? ` · ${esc(b.notes)}` : ""}</div>
         ${reqButtons(b)}
       </div>`).join("")}
-    </section>` : "";
+    </section>`;
   const daysHtml = dates.length ? dates.map(date => renderDay(date)).join("") : `<div class="panel empty">No past appointments yet.</div>`;
   return `
     ${gate}
@@ -567,7 +576,7 @@ function renderDue() {
     </section>` : "";
   return `
     <section class="panel requests due" aria-label="Due a cut">
-      <div class="spread"><span class="eyebrow">Due a cut</span><span class="pill booked">${due.length} ${due.length === 1 ? "client" : "clients"}</span></div>
+      <div class="spread"><span class="eyebrow">Due a cut</span><span class="badge" aria-label="${due.length} due">${due.length}</span></div>
       ${due.map(({ c, last, days }) => `<div class="req">
         <div><span class="who">${esc(c.name)}</span> <span class="muted">· last cut ${esc(fmtDate(last))}, ${Math.floor(days / 7)} weeks ago</span></div>
         <div class="row">${c.phone ? `<a class="btn primary small" data-action="due-text" data-id="${esc(c.id)}" href="${esc(smsLink(c.phone, dueText(c, days)))}">Text ${esc(firstName(c.name))}</a>` : `<span class="muted" style="font-size:14px;align-self:center">No number saved</span>`}<button class="btn small" data-action="due-snooze" data-id="${esc(c.id)}">Not now</button></div>
