@@ -335,8 +335,11 @@ const S = {
   view: "book", range: "upcoming",
   bookings: new Map(), clients: new Map(),
   search: "", slide: 0, busy: [], busyOk: false,
-  cv: { mode: "visit", service: "trim", style: "", date: null, time: null, vdate: "", vtime: "", area: "", access: "", name: "", phone: "", notes: "", sent: false, error: "" },
+  cv: { mode: "home", service: "trim", style: "", date: null, time: null, vdate: "", vtime: "", area: "", access: "", name: "", phone: "", notes: "", sent: false, error: "" },
 };
+
+// Link with ?home opens on Home visit; the plain link opens on Studio cut
+try { const q = new URLSearchParams(location.search); if (q.has("home") || q.has("visit")) S.cv.mode = "visit"; } catch (e) {}
 
 // ---------- Messages ----------
 function dayWord(date) {
