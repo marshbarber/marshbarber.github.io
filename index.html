@@ -114,6 +114,11 @@ h2 { font-family: var(--display); font-weight: 800; font-size: 26px; letter-spac
 .plan { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); font-size: 14px; }
 .warn { color: var(--pole); font-weight: 600; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
+.choice.full { opacity: .45; cursor: default; }
+.choice.full small { text-transform: uppercase; letter-spacing: .08em; font-size: 10.5px; }
+.done-card { padding: 28px 20px; display: grid; gap: 14px; justify-items: start; }
+.done-card .mono { width: 120px; }
+
 /* Clients */
 .search { width: 100%; padding: 11px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); }
 .client { width: 100%; display: grid; grid-template-columns: 40px 1fr auto; gap: 12px; align-items: center; padding: 12px 16px; background: none; border: 0; border-bottom: 1px solid var(--line); text-align: left; }
@@ -243,6 +248,7 @@ h2 { font-size: 30px; letter-spacing: .02em; }
 <div id="sheet-root"></div>
 <div id="toast-root"></div>
 
+<script src="config.js"></script>
 <script>
 // ---------- Settings Marshall can change ----------
 const MARSH_PHONE = "07711563229"; // e.g. "07123456789" — fills the WhatsApp / text buttons on the booking page
@@ -328,7 +334,7 @@ const S = {
   owner: false, db: null, ready: false, failed: false,
   view: "book", range: "upcoming",
   bookings: new Map(), clients: new Map(),
-  search: "", slide: 0,
+  search: "", slide: 0, busy: [], busyOk: false,
   cv: { mode: "visit", service: "trim", style: "", date: null, time: null, vdate: "", vtime: "", area: "", access: "", name: "", phone: "", notes: "", sent: false, error: "" },
 };
 
@@ -538,6 +544,20 @@ function renderTakings() {
 
 // ---------- Client booking page ----------
 const MONO = "data:image/png;base64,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";
+function clashes(date, time, service, where) {
+  const st = toMin(time), en = st + (DURATION[service] ?? 50);
+  return S.busy.some(b => {
+    if (b.date !== date || !b.time) return false;
+    const s2 = toMin(b.time), e2 = s2 + (b.duration || 50);
+    const gap = where === "home" && (b.place || "home") === "home" ? -10 : 20;
+    return st < e2 + gap && s2 < en + gap;
+  });
+}
+function isPastTime(date, time) {
+  if (date !== todayStr()) return false;
+  const n = new Date(); return toMin(time) <= n.getHours() * 60 + n.getMinutes() + 30;
+}
+function freeTimes(date, times, service, where) { return times.filter(t => !clashes(date, t, service, where) && !isPastTime(date, t)); }
 function renderBook() {
   const cv = S.cv;
   const ownerNote = S.owner ? `<div class="notice"><b>This is what clients see.</b> Share this page from the Share menu (public link) and put the link in your Instagram bio. Requests come to you by WhatsApp or text, then you add them to your diary.${MARSH_PHONE ? "" : " Your number isn't set yet, so clients get a copy button instead of WhatsApp and text buttons."}</div>` : "";
@@ -557,33 +577,39 @@ function renderBook() {
   if (isCut) steps += step("Choose your style", `<div class="choices">${STYLES.map(([k, l]) => `<button class="choice" data-action="cv-style" data-style="${k}" aria-pressed="${cv.style === k}">${l}${k === "refresh" ? `<small>+£5 · full restyle</small>` : ""}</button>`).join("")}</div>
       ${cv.style === "refresh" ? `<div class="muted" style="font-size:13px">A Refresh is a complete restyle. Marshall looks at your face shape, hair type and how you wear it day to day, then recommends and cuts the style that suits you best. Adds £5.</div>` : `<div class="muted" style="font-size:13px">Not sure what to go for? Pick Refresh and Marshall will advise.</div>`}`);
   if (cv.mode === "home") {
-    steps += step("Pick a day", `<div class="choices">${dates.map(d => `<button class="choice" data-action="cv-date" data-date="${d}" aria-pressed="${cv.date === d}">${esc(fmtDate(d))}</button>`).join("")}<span class="choice soon" aria-disabled="true">Wednesdays<small>Coming soon</small></span></div>`);
-    steps += step("Pick a time", `<div class="choices">${(cv.service === "colour" ? SLOT_TIMES.slice(0, 1) : SLOT_TIMES).map(t => `<button class="choice num" data-action="cv-time" data-time="${t}" aria-pressed="${cv.time === t}">${fmtTime(t)}</button>`).join("")}</div>
+    const sTimes = d => freeTimes(d, cv.service === "colour" ? SLOT_TIMES.slice(0, 1) : SLOT_TIMES, cv.service, "home");
+    steps += step("Pick a day", `<div class="choices">${dates.map(d => { const full = !sTimes(d).length; return `<button class="choice${full ? " full" : ""}" data-action="cv-date" data-date="${d}" aria-pressed="${cv.date === d}" ${full ? "disabled" : ""}>${esc(fmtDate(d))}${full ? "<small>Fully booked</small>" : ""}</button>`; }).join("")}<span class="choice soon" aria-disabled="true">Wednesdays<small>Coming soon</small></span></div>`);
+    const st = cv.date ? sTimes(cv.date) : [];
+    steps += step("Pick a time", `${!cv.date ? `<div class="muted">Pick a day first to see free times.</div>` : st.length ? `<div class="choices">${st.map(t => `<button class="choice num" data-action="cv-time" data-time="${t}" aria-pressed="${cv.time === t}">${fmtTime(t)}</button>`).join("")}</div>` : `<div class="muted">No times left that day. Try another day.</div>`}
       <div class="muted" style="font-size:13px">${cv.service === "colour" ? "Colour takes at least 4 hours, so it starts at the first slot of the evening. Marshall will confirm timings." : "Studio cuts run Thursday and Friday evenings."}</div>`);
   } else {
     const vDates = cv.service === "colour" ? upcomingDays(28, [3]) : upcomingDays(14, VISIT_DAYS);
-    const vTimes = !cv.vdate ? [] : cv.service === "colour" ? WED_VISIT_TIMES.filter(t => t <= COLOUR_LATEST_START) : visitTimesFor(cv.vdate);
-    steps += step("Pick a day", `<div class="choices">${vDates.map(d => `<button class="choice" data-action="cv-vdate" data-date="${d}" aria-pressed="${cv.vdate === d}">${esc(fmtDate(d))}</button>`).join("")}</div>`);
-    steps += step("Pick a start time", `${vTimes.length ? `<div class="choices">${vTimes.map(t => `<button class="choice num" data-action="cv-vtime" data-time="${t}" aria-pressed="${cv.vtime === t}">${fmtTime(t)}</button>`).join("")}</div>` : `<div class="muted">Pick a day first to see start times.</div>`}
+    const vt = d => freeTimes(d, cv.service === "colour" ? WED_VISIT_TIMES.filter(t => t <= COLOUR_LATEST_START) : visitTimesFor(d), cv.service, "visit");
+    const vTimes = cv.vdate ? vt(cv.vdate) : [];
+    steps += step("Pick a day", `<div class="choices">${vDates.map(d => { const full = !vt(d).length; return `<button class="choice${full ? " full" : ""}" data-action="cv-vdate" data-date="${d}" aria-pressed="${cv.vdate === d}" ${full ? "disabled" : ""}>${esc(fmtDate(d))}${full ? "<small>Fully booked</small>" : ""}</button>`; }).join("")}</div>`);
+    steps += step("Pick a start time", `${!cv.vdate ? `<div class="muted">Pick a day first to see free start times.</div>` : vTimes.length ? `<div class="choices">${vTimes.map(t => `<button class="choice num" data-action="cv-vtime" data-time="${t}" aria-pressed="${cv.vtime === t}">${fmtTime(t)}</button>`).join("")}</div>` : `<div class="muted">No start times left that day. Try another day.</div>`}
       <div class="muted" style="font-size:13px">${cv.service === "colour" ? "Colour is done on Wednesdays and takes at least 4 hours, so it starts by 3pm. Marshall confirms the price and timings." : "Wednesdays start between 2 and 6pm. Other days start from 7:30pm, except Thursdays and Fridays. Marshall confirms the exact time around his other visits."}</div>`);
     steps += step("Where are you?", `<div class="field"><label for="cv-area">Address and postcode</label><input id="cv-area" type="text" autocomplete="street-address" placeholder="e.g. 14 Oak Road, M41 5AB" value="${esc(cv.area)}"></div>
       <div class="field"><label for="cv-access">Parking and access</label><textarea id="cv-access" placeholder="e.g. Driveway free, 2nd floor flat, no lift">${esc(cv.access)}</textarea></div>
       <div class="muted" style="font-size:13px">Home visit prices depend on distance, parking and the service. Your address is only used to plan Marshall's route.</div>`);
   }
   const detailsN = n + 1;
-  let request = "";
-  if (cv.sent) {
-    const text = clientRequestText();
-    request = `
-      <section class="panel request" aria-live="polite">
-        <div class="eyebrow">Your request</div>
-        <div class="msg" id="cv-msg">${esc(text)}</div>
-        <div class="row">
-          ${MARSH_PHONE ? `<a class="btn primary" href="${esc(waLink(MARSH_PHONE, text))}" target="_blank" rel="noopener">Send on WhatsApp</a><a class="btn" href="${esc(smsLink(MARSH_PHONE, text))}">Send by text</a>` : ""}
-          <button class="btn${MARSH_PHONE ? "" : " primary"}" data-action="cv-copy">Copy message</button>
-        </div>
-        <div class="muted" style="font-size:13px">${MARSH_PHONE ? `Or send it to <span class="num" style="user-select:all">${esc(MARSH_PHONE)}</span>. ` : "Paste it into a WhatsApp or text to Marshall. "}You're booked once Marshall replies to confirm.</div>
-      </section>`;
+  if (cv.booking) {
+    const bk = cv.booking;
+    return `
+    <section class="panel done-card" aria-live="polite">
+      <img class="mono" alt="Marsh Barbers" src="${MONO}">
+      <div class="eyebrow">You're booked in</div>
+      <h2>See you ${esc(dayWord(bk.date))}</h2>
+      <dl class="kv">
+        <dt>When</dt><dd>${esc(fmtDateLong(bk.date))} at ${esc(fmtTime(bk.time))}</dd>
+        <dt>What</dt><dd>${esc(bk.summary)}</dd>
+        <dt>Price</dt><dd>${esc(bk.priceText)}</dd>
+        ${bk.where === "visit" ? `<dt>Where</dt><dd>${esc(bk.address)}</dd>` : `<dt>Where</dt><dd>Marshall's studio, Urmston. He'll message you the address.</dd>`}
+      </dl>
+      <p class="muted" style="margin:0;font-size:14px">Marshall has been told. Need to change or cancel? Message him on <span class="num" style="user-select:all">${esc(MARSH_PHONE)}</span>.</p>
+      <div><button class="btn" data-action="cv-again">Book another</button></div>
+    </section>`;
   }
   return `
     ${ownerNote}
@@ -592,7 +618,7 @@ function renderBook() {
         <div class="tag">Creative Barber</div>
         <img class="mono" alt="Marsh Barbers" src="${MONO}">
         <h2>Book your cut</h2>
-        <p>Home cuts across Manchester through the week, and studio cuts in Urmston on Thursday and Friday evenings. Pick what you need and send Marshall your request.</p>
+        <p>Home cuts across Manchester through the week, and studio cuts in Urmston on Thursday and Friday evenings. Pick what you need and book in under a minute.</p>
       </section>
       <section class="hero s-work" aria-roledescription="slide" aria-label="2 of 3">
         <div class="tag">Creative Barber</div>
@@ -629,9 +655,9 @@ function renderBook() {
       <div class="field"><label for="cv-notes">Anything Marshall should know? (optional)</label><input id="cv-notes" type="text" placeholder="${cv.service === "colour" ? "e.g. Platinum blonde, currently dark brown, never bleached" : "e.g. Same as last time, skin fade, #2 on top"}" value="${esc(cv.notes)}"></div>
       <div class="total"><span>${esc(clientSummary(cv))}</span><b class="num">${esc(clientPrice(cv))}</b></div>
       ${cv.error ? `<div class="err">${esc(cv.error)}</div>` : ""}
-      <div><button class="btn primary" data-action="cv-submit">Request booking</button></div>
+      <div><button class="btn primary" data-action="cv-submit" ${cv.sending ? "disabled" : ""}>${cv.sending ? "Booking…" : "Book now"}</button></div>
     </section>
-    ${request}`;
+    `;
 }
 function clientPrice(cv) {
   let from = false, amt;
@@ -925,10 +951,26 @@ document.addEventListener("click", async e => {
         else if (cv.mode === "visit" && (!cv.vdate || !cv.vtime)) cv.error = "Pick a day and a start time.";
         else if (cv.mode === "visit" && !cv.area) cv.error = "Add your address and postcode so Marshall can plan the visit.";
         else if (!cv.name || !cv.phone) cv.error = "Add your name and mobile number.";
-        cv.sent = !cv.error; render();
-        if (cv.sent) setTimeout(() => $(".request")?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" }), 30);
+        else if (String(cv.phone).replace(/\D/g, "").length < 10) cv.error = "Check your mobile number. It looks too short.";
+        if (cv.error) { render(); break; }
+        const visit = cv.mode === "visit";
+        const payload = { date: visit ? cv.vdate : cv.date, time: visit ? cv.vtime : cv.time, service: cv.service, where: cv.mode,
+          style: cv.service === "colour" ? "" : cv.style, clientName: cv.name, phone: cv.phone,
+          address: visit ? cv.area : "", access: visit ? cv.access : "", notes: cv.notes };
+        cv.sending = true; render();
+        try {
+          const res = await rpc("book_slot", { p: payload });
+          cv.booking = { ...payload, summary: clientSummary(cv), priceText: clientPrice(cv).startsWith("from") ? clientPrice(cv) : money(res.price) };
+          window.scrollTo({ top: 0 });
+        } catch (err) {
+          if (err.code === "slot_taken") { cv.error = "Sorry, that time has just been taken. Pick another."; if (visit) cv.vtime = ""; else cv.time = null; loadBusy(); }
+          else if (err.code === "past") cv.error = "That time has passed. Pick another.";
+          else cv.error = "Couldn't book just now. Check your signal and try again.";
+        }
+        cv.sending = false; render();
         break;
       }
+      case "cv-again": S.cv.booking = null; S.cv.date = null; S.cv.time = null; S.cv.vdate = ""; S.cv.vtime = ""; loadBusy(); window.scrollTo({ top: 0 }); break;
       case "slide": { const sl = $("#slides"); const i = Number(t.dataset.i); sl.scrollTo({ left: i * (sl.clientWidth + 12), behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); break; }
       case "cv-copy": { const el = $("#cv-msg"); copyText(el.textContent, el); break; }
     }
@@ -950,8 +992,31 @@ document.addEventListener("change", e => {
 });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && $("#sheet-root").innerHTML) closeSheet(); });
 
+// ---------- Booking backend ----------
+const CFG = window.MARSH_CONFIG || {};
+async function rpc(fn, args) {
+  const r = await fetch(`${CFG.url}/rest/v1/rpc/${fn}`, {
+    method: "POST",
+    headers: { apikey: CFG.key, ...(String(CFG.key).startsWith("sb_") ? {} : { Authorization: `Bearer ${CFG.key}` }), "Content-Type": "application/json" },
+    body: JSON.stringify(args),
+  });
+  const j = await r.json().catch(() => null);
+  if (!r.ok) { const e = new Error((j && j.message) || `HTTP ${r.status}`); e.code = (j && j.message) || "error"; throw e; }
+  return j;
+}
+async function loadBusy() {
+  try {
+    const from = todayStr(), to = ymd(addDays(new Date(), 60));
+    S.busy = await rpc("busy_slots", { d_from: from, d_to: to }) || [];
+    S.busyOk = true;
+  } catch (e) { console.error(e); S.busyOk = false; }
+  render();
+}
+
 // ---------- Boot ----------
 render();
+loadBusy();
+setInterval(() => { if (!document.hidden && !S.cv.booking) loadBusy(); }, 60000);
 
 </script>
 
