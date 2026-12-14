@@ -582,7 +582,7 @@ function renderBook() {
   let steps = step("Where would you like your cut?", `<div class="choices two">
       <button class="choice big" data-action="cv-where" data-mode="home" aria-pressed="${cv.mode === "home"}">Studio cut<small>At the Urmston studio · from £25</small></button>
       <button class="choice big" data-action="cv-where" data-mode="visit" aria-pressed="${cv.mode === "visit"}">Home visit<small>By request · from £35</small></button>
-    </div>${cv.mode === "visit" ? `<div class="notice" style="margin-top:4px"><b>Home visits are by request.</b> Choose your service, then pick a day and time that suits you and send your request. Marshall will text you to confirm.</div>` : ""}`);
+    </div>${cv.mode === "visit" ? `<div class="notice" style="margin-top:4px"><b>This is a request that will be put through to Marshall.</b> Choose a service and a time that suits you, then send your request. Marshall will accept or decline and text you back.</div>` : ""}`);
   steps += step("Choose a service", `<div class="choices">
       <button class="choice" data-action="cv-svc" data-service="trim" aria-pressed="${cv.service === "trim"}">Haircut<small>${cv.mode === "visit" ? "from £35" : "£25"} · about 40 min</small></button>
       <button class="choice" data-action="cv-svc" data-service="hairbeard" aria-pressed="${cv.service === "hairbeard"}">Hair & beard<small>${cv.mode === "visit" ? "from £35" : "£30"} · about 50 min</small></button>
