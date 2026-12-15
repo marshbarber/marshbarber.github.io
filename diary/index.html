@@ -532,7 +532,7 @@ function renderDay(date) {
 function renderSlot(date, time, b) {
   if (!b) return `<button class="slot" data-action="free-slot" data-date="${date}" data-time="${time}"><span class="t">${fmtTime(time)}</span><span class="info"><b class="muted" style="font-weight:500">Free</b><span>Tap to book or block</span></span><span class="end"><span class="pill free">Free</span></span></button>`;
   if (b.kind === "block") return `<button class="slot" data-action="open-booking" data-id="${esc(b.id)}"><span class="t muted">${fmtTime(time)}</span><span class="info"><b class="muted" style="font-weight:500">Blocked</b><span>${esc(b.reason || "Not taking bookings")}</span></span><span class="end"><span class="pill block">Blocked</span></span></button>`;
-  const pill = b.status === "requested" ? `<span class="pill new">Request</span>` : (b.source === "online" && !b.seen && b.status === "booked" ? `<span class="pill new">New</span>` : "") + (b.status === "done" ? `<span class="pill done">Done</span>` : b.status === "noshow" ? `<span class="pill noshow">No-show</span>` : b.where === "visit" ? `<span class="pill visit">Home visit</span>` : `<span class="pill booked">Booked</span>`);
+  const pill = b.status === "requested" ? `<span class="pill new">Request</span>` : (b.source === "online" && !b.seen && b.status === "booked" ? `<span class="pill new">New</span>` : b.source === "online" && b.status === "booked" && !b.confirmedAt && b.date >= todayStr() ? `<span class="pill new">To confirm</span>` : "") + (b.status === "done" ? `<span class="pill done">Done</span>` : b.status === "noshow" ? `<span class="pill noshow">No-show</span>` : b.where === "visit" ? `<span class="pill visit">Home visit</span>` : `<span class="pill booked">Booked</span>`);
   const price = b.status === "done" ? money(amount(b)) : money(b.price);
   return `<button class="slot" data-action="open-booking" data-id="${esc(b.id)}"><span class="t">${fmtTime(time)}</span><span class="info"><b>${esc(b.clientName)}</b><span>${b.where === "visit" ? `until ${fmtTime(endTime(b))} · ` : ""}${esc(svcName(b))}${b.style ? ` · ${esc(styleName(b.style))}` : ""}${b.where === "visit" && b.address ? ` · ${esc(b.address)}` : ""}${b.notes ? ` · ${esc(b.notes)}` : ""}</span></span><span class="end"><span class="price">${price}</span>${pill}</span></button>`;
 }
@@ -895,7 +895,8 @@ function renderBookingSheet(justBooked) {
   } else if (b.status === "requested") {
     actions = `<div class="notice" style="margin:0">Home visit request. Accept opens a text confirming it; decline opens a text saying you can't make it.</div>${reqButtons(b)}`;
   } else if (b.status === "booked") {
-    actions = `<div class="row"><button class="btn primary" data-action="ask-done">Mark done</button><button class="btn" data-action="mark-noshow">No-show</button><button class="btn" data-action="edit-booking">Edit</button><button class="btn danger" data-action="ask-cancel">Cancel booking</button></div>`;
+    const conf = b.phone ? `<div class="row" style="align-items:center"><a class="btn ${b.confirmedAt ? "" : "primary"}" data-action="conf-text" data-id="${esc(b.id)}" href="${esc(smsLink(b.phone, confirmText(b)))}">${b.confirmedAt ? "Text confirmation again" : "Text confirmation"}</a>${b.confirmedAt ? `<span class="muted" style="font-size:13px">Confirmation sent ${esc(fmtDate(String(b.confirmedAt).slice(0, 10)))}</span>` : ""}</div>` : "";
+    actions = `${conf}<div class="row"><button class="btn ${b.confirmedAt || !b.phone ? "primary" : ""}" data-action="ask-done">Mark done</button><button class="btn" data-action="mark-noshow">No-show</button><button class="btn" data-action="edit-booking">Edit</button><button class="btn danger" data-action="ask-cancel">Cancel booking</button></div>`;
   } else {
     actions = `<div class="row"><button class="btn" data-action="mark-booked">Set back to booked</button><button class="btn" data-action="edit-booking">Edit</button>${b.status === "done" ? `<button class="btn" data-action="ask-done">Change amount</button>` : ""}</div>`;
   }
@@ -991,6 +992,12 @@ document.addEventListener("click", async e => {
       case "block-slot": { const { date, time } = sheetState; await coll().doc(slotId(date, time)).set({ kind: "block", date, time, reason: "", createdAt: new Date().toISOString() }); closeSheet(); toast("Slot blocked"); break; }
       case "unblock": await coll().doc(t.dataset.id).delete(); closeSheet(); toast("Slot unblocked"); break;
       case "open-booking": openBooking(t.dataset.id); break;
+      case "conf-text": {
+        // open the ready-written confirmation first, while the tap still counts, then note it was sent
+        e.preventDefault(); const href = t.getAttribute("href"); if (href) location.href = href;
+        await coll().doc(t.dataset.id).update({ confirmedAt: new Date().toISOString(), seen: true });
+        toast("Marked as confirmed"); if (sheetState?.mode === "booking") { sheetState.booking = S.bookings.get(t.dataset.id) || sheetState.booking; renderBookingSheet(); } break;
+      }
       case "due-text": {
         // open the ready-written text first, while the tap still counts, then note it was sent
         e.preventDefault(); const href = t.getAttribute("href"); if (href) location.href = href;
@@ -1007,7 +1014,7 @@ document.addEventListener("click", async e => {
         // open the ready-written text first, while the tap still counts, then save
         e.preventDefault(); const id = t.dataset.id; const href = t.getAttribute("href");
         if (href) location.href = href;
-        if (a === "req-accept") { await coll().doc(id).update({ status: "booked", seen: true }); toast("Accepted. Send the text to let them know"); }
+        if (a === "req-accept") { await coll().doc(id).update({ status: "booked", seen: true, confirmedAt: new Date().toISOString() }); toast("Accepted. Send the text to let them know"); }
         else { await coll().doc(id).delete(); toast("Declined. The time is free again"); }
         S.reqAsk = null; if (sheetState) closeSheet(); render();
         break;

@@ -121,6 +121,7 @@ h2 { font-family: var(--display); font-weight: 800; font-size: 26px; letter-spac
 .choice.full small { text-transform: uppercase; letter-spacing: .08em; font-size: 10.5px; }
 .done-card { padding: 28px 20px; display: grid; gap: 14px; justify-items: start; }
 .done-card .mono { width: 120px; }
+.done-card .cal { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* Clients */
 .search { width: 100%; padding: 11px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); }
@@ -572,6 +573,41 @@ function isPastTime(date, time) {
   const n = new Date(); return toMin(time) <= n.getHours() * 60 + n.getMinutes() + 30;
 }
 function freeTimes(date, times, service, where) { return times.filter(t => !clashes(date, t, service, where) && !isPastTime(date, t)); }
+// ---------- Add to calendar ----------
+// UK time to a UTC moment, whatever time zone the client's phone is in
+function londonToUtc(date, time) {
+  const [y, m, d] = date.split("-").map(Number), [hh, mm] = time.split(":").map(Number);
+  const guess = Date.UTC(y, m - 1, d, hh, mm);
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(guess)).map(p => [p.type, p.value]));
+  const shown = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute);
+  return new Date(guess - (shown - guess));
+}
+const calStamp = dt => dt.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+function calEvent(bk) {
+  const start = londonToUtc(bk.date, bk.time), end = new Date(start.getTime() + (bk.duration || 45) * 60000);
+  return {
+    start, end,
+    title: `${bk.summary.split(" · ")[1] || "Haircut"} at Marsh Barbers`,
+    where: "Marsh Barbers studio, Urmston",
+    details: `${bk.summary} · ${bk.priceText}. Marshall will message you the studio address. To change or cancel, message Marshall on ${MARSH_PHONE}.`,
+  };
+}
+function icsLink(bk) {
+  const ev = calEvent(bk), esc2 = t => String(t).replace(/([,;\\])/g, "\\$1");
+  const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Marsh Barbers//Booking//EN", "BEGIN:VEVENT",
+    `UID:${bk.date}-${bk.time.replace(":", "")}-${Date.now()}@marshbarber.github.io`, `DTSTAMP:${calStamp(new Date())}`,
+    `DTSTART:${calStamp(ev.start)}`, `DTEND:${calStamp(ev.end)}`, `SUMMARY:${esc2(ev.title)}`, `LOCATION:${esc2(ev.where)}`, `DESCRIPTION:${esc2(ev.details)}`,
+    "BEGIN:VALARM", "TRIGGER:-PT2H", "ACTION:DISPLAY", `DESCRIPTION:${esc2(ev.title)}`, "END:VALARM",
+    "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+  return "data:text/calendar;charset=utf-8," + encodeURIComponent(ics);
+}
+function googleCalLink(bk) {
+  const ev = calEvent(bk);
+  return "https://calendar.google.com/calendar/render?action=TEMPLATE" +
+    "&text=" + encodeURIComponent(ev.title) + "&dates=" + calStamp(ev.start) + "/" + calStamp(ev.end) +
+    "&details=" + encodeURIComponent(ev.details) + "&location=" + encodeURIComponent(ev.where);
+}
+
 function renderBook() {
   const cv = S.cv;
   const ownerNote = S.owner ? `<div class="notice"><b>This is what clients see.</b> Share this page from the Share menu (public link) and put the link in your Instagram bio. Requests come to you by WhatsApp or text, then you add them to your diary.${MARSH_PHONE ? "" : " Your number isn't set yet, so clients get a copy button instead of WhatsApp and text buttons."}</div>` : "";
@@ -622,6 +658,10 @@ function renderBook() {
         ${bk.where === "visit" ? `<dt>Where</dt><dd>${esc(bk.address)}</dd>` : `<dt>Where</dt><dd>Marshall's studio, Urmston. He'll message you the address.</dd>`}
       </dl>
       <p class="muted" style="margin:0;font-size:14px">${bk.where === "visit" ? `Marshall has your request and will text you on <span class="num">${esc(bk.phone)}</span> to confirm. You're not booked in until he does.` : "Marshall has been told."} Need to change or cancel? Message him on <span class="num" style="user-select:all">${esc(MARSH_PHONE)}</span>.</p>
+      ${bk.where === "visit" ? "" : `<div class="row cal">
+        <a class="btn primary" href="${esc(icsLink(bk))}" download="marsh-barbers.ics">Add to calendar</a>
+        <a class="btn" href="${esc(googleCalLink(bk))}" target="_blank" rel="noopener">Google Calendar</a>
+      </div>`}
       <div><button class="btn" data-action="cv-again">${bk.where === "visit" ? "Make another booking" : "Book another"}</button></div>
     </section>`;
   }
@@ -977,7 +1017,7 @@ document.addEventListener("click", async e => {
         cv.sending = true; render();
         try {
           const res = await rpc("book_slot", { p: payload });
-          cv.booking = { ...payload, summary: clientSummary(cv), priceText: clientPrice(cv).startsWith("from") ? clientPrice(cv) : money(res.price) };
+          cv.booking = { ...payload, duration: res.duration || DURATION[cv.service] || 45, summary: clientSummary(cv), priceText: clientPrice(cv).startsWith("from") ? clientPrice(cv) : money(res.price) };
           window.scrollTo({ top: 0 });
         } catch (err) {
           if (err.code === "slot_taken") { cv.error = "Sorry, that time has just been taken. Pick another."; if (visit) cv.vtime = ""; else cv.time = null; loadBusy(); }
